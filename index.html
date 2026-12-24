@@ -439,6 +439,44 @@ dialog #toast{position:fixed;z-index:20;bottom:auto;top:2.5%;background:#092b25}
  .dialogtop h2{font-size:18px}
 }
 
+/* Weekend Tennis · single-event local preview */
+dialog.preview:has(.wk-form){width:min(664px,94vw)}
+.wk-form .picklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:149px;padding:0;border:0;border-radius:0;margin-bottom:16px}
+.wk-form .picklist .check{margin:0;padding:10px;gap:7px;border:1px solid var(--line);border-radius:9px;min-width:0;font-size:13px}
+.wk-form .picklist .check:has(:checked){background:#edf8f0;border-color:#7fb49e;color:var(--green)}
+.wk-form .picklist .check span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-form .picklist .check em{white-space:nowrap;font-size:11.5px}
+.wk-form .picklist .check input{width:15px;height:15px}
+.wk-fields label{font-size:14px;font-weight:600}
+.wk-fields input+div{margin-top:12px}
+.wk-form .btn.link{gap:4px;font-size:12px;min-height:25px}
+.wk-form .btn.link .ic{width:14px;height:14px}
+.wk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;margin:12px 0 18px}
+.wk-cell{padding:9px 0;border-bottom:1px solid var(--line);min-width:0}
+.wk-cell>span{color:#60766b;font-size:12px}
+.wk-cell>div{display:flex;min-height:26px;align-items:center;justify-content:space-between;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.wk-cell strong{font-weight:600}
+.wk-cell em{font-size:13px;color:#995b14;font-style:normal}
+.wk-cell:last-child strong,.wk-cell:nth-last-child(2) strong{color:#995b14}
+.wk-help{display:flex;gap:10px;border-radius:10px;background:#f0f7ee;padding:14px 15px;color:#214d3c}
+.wk-help .ic{margin-top:3px}
+.wk-help p{margin-top:4px;color:#415f51;font-size:13px;line-height:1.65}
+.wk-actions{display:flex;gap:9px;margin:14px 0 10px;flex-wrap:wrap}
+.wk-actions .btn{flex:1}
+.wk-form+.foot{background:#fff;box-shadow:0 -6px 12px #0a241905}
+@media(max-width:600px){
+  .wk-form .picklist{grid-template-columns:minmax(0,1fr);max-height:143px}
+  .wk-form .picklist .check{padding:8px 11px}
+  .wk-grid{column-gap:16px}
+  .wk-cell>div{font-size:13px}
+  .wk-cell .btn.link{width:28px;min-height:28px;gap:0;font-size:0;background:#f0f5f1;border-radius:7px}
+  .wk-form+.foot{display:grid;grid-template-columns:1fr 1.2fr;gap:8px}
+  .wk-form+.foot .btn,.wk-actions .btn{padding-inline:6px;gap:5px}
+}
+@media(max-width:365px){
+  .wk-form+.foot .ic,.wk-actions .ic{display:none}
+  .wk-grid{column-gap:11px}
+}
 </style></head>
 <body><div id="app"></div><dialog id="dialog"></dialog><div id="toast" role="status"></div><noscript>请在系统浏览器中打开演示并启用 JavaScript。</noscript>
 <!-- ISC License
@@ -960,6 +998,107 @@ function editor(original) {
 }
 
 ;
+// Standalone preview. The only transfer to the optional Windows helper is user-initiated.
+function weekendPreview(pool, list) {
+  const heading='周末网球 · 自动填表'
+  if (!pool.length) {
+    show('<div class="body">'+empty('暂无可报名场次','请切换日期或新建活动。',btn('create','创建活动','Plus','primary'))+'</div>',heading,'preview')
+    return
+  }
+  const e=pool.find(row=>row.id===list[0]?.id)||pool[0]
+  chosen=[e.id]
+  const clean=value=>String(value??'').trim()
+  const date=clean(e.date), start=clean(e.start), end=clean(e.end)
+  const dayLabel=daystr(date)
+  const time=[start,end].filter(Boolean).join('–')
+  const location='Ace Space网球空间'
+  const title=clean(e.title)
+  const level=clean(e.level)
+  const type=['单打','双打','混双'].includes(e.type)?e.type:''
+  // Only infer an explicit, unambiguous format. Never guess from level or headcount.
+  const formats=['小组+循环赛','小组+淘汰赛','循环赛','淘汰赛']
+  const hits=title.replace(/＋/g,'+').match(/小组\s*\+\s*(?:循环赛|淘汰赛)|循环赛|淘汰赛/g)||[]
+  const format=formats.includes(e.format)?e.format:
+    hits.length===1&&!/非|不|取消|待定|暂定|未定|[?？]/.test(title)?hits[0].replace(/\s/g,''):''
+  const capacity=Number(e.cap)
+  const remaining=Number(left(e))
+  const price=clean(e.price)!==''&&Number.isFinite(+e.price)?+e.price:''
+  const generatedTitle=['龙华',dayLabel,time,title].filter(Boolean).join(' ')
+  const description=customText||[
+    title,
+    dayLabel+' '+time,
+    [venue,clean(e.court)].filter(Boolean).join(' · '),
+    [level?(level==='不限'?'水平不限':'水平 '+level):'',clean(e.type),format,capacity+' 人'].filter(Boolean).join(' · '),
+    clean(e.notes)
+  ].filter(Boolean).join('\n')
+  const data={schema:'ace.weekend.v1',title:generatedTitle,description,level,type,format,capacity,date,start,end,location,remaining,price}
+  const copyButton=(key,label)=>btn('weekend-field','复制','Copy','link',`data-key="${key}" aria-label="复制${label}"`)
+  const cell=(label,key,display)=>`<div class="wk-cell"><span>${label}</span><div>${data[key]===''?'<em>请手动确认</em>':`<strong>${esc(display??data[key])}</strong>${copyButton(key,label)}`}</div></div>`
+  const choices=pool.map(row=>`<label class="check"><input type="radio" name="event" value="${esc(row.id)}" ${row===e?'checked':''}><span>${esc(row.start)}　${esc(row.title)}</span><em>余 ${left(row)} 位</em></label>`).join('')
+  show(`<div class="body wk-form">
+    <div class="boxhead"><b>选择一场活动</b><small>${esc(dayLabel)} · ${pool.length} 场可选</small></div>
+    <div class="picklist">${choices}</div>
+    <div class="wk-fields">
+      <div class="boxhead"><label for="weekend-title">活动标题</label>${copyButton('title','活动标题')}</div>
+      <input type="text" id="weekend-title" maxlength="100" value="${esc(generatedTitle)}">
+      <div class="boxhead"><label for="message">详细介绍</label>${copyButton('description','详细介绍')}</div>
+      <textarea id="message" maxlength="1300" rows="4">${esc(description)}</textarea>
+    </div>
+    <div class="wk-grid">
+      ${cell('活动日期','date')}${cell('活动地点','location')}
+      ${cell('开始时间','start')}${cell('结束时间','end')}
+      ${cell('水平要求','level')}${cell('比赛类型','type')}
+      ${cell('赛制','format')}${cell('人数上限','capacity',capacity+' 人')}
+      ${cell('AS 实时余位 · 核对用','remaining',remaining+' 位')}${cell('每人费用 · 核对用','price',price===0?'免费':'¥'+price)}
+    </div>
+    <div class="wk-help">${ico('Laptop',18)}<div><b>在 Windows 上继续</b><p>另开电脑助手，导入复制的数据或 JSON 文件。助手可尝试填写标题，其余字段按识别结果手动核对。费用与支付方式由你设置，助手不会提交或发布。</p></div></div>
+    <div class="wk-actions">${btn('weekend-json','下载 JSON','Download','border')}${btn('download','保存海报','Images','border')}</div>
+    <small>请先确认平台能否关闭站内报名并允许在 AS 报名，避免同一球局出现两份名单。</small>
+  </div>${footer(btn('draft','保存本地草稿','Save','border')+btn('weekend-copy','复制给电脑助手','Copy','primary'))}`,heading,'preview','网页仅在本地模拟预填，不连接微信。')
+
+  const titleBox=$('#weekend-title',dialog), intro=$('#message',dialog)
+  function payload(){
+    return {...data,title:titleBox.value.trim(),description:intro.value.trim()}
+  }
+  function copy(text,success) {
+    const box=document.createElement('textarea')
+    box.value=text
+    box.style.cssText='position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none;'
+    box.readOnly=true
+    dialog.append(box)
+    const old=dialog.scrollTop
+    let ok=false
+    try{box.select();box.setSelectionRange(0,box.value.length);ok=document.execCommand('copy')}catch{}
+    box.remove()
+    dialog.scrollTop=old
+    if(ok) return toast(success)
+    if(navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(()=>toast(success),()=>toast('浏览器未允许复制，请手动选取文字或下载 JSON'))
+    } else toast('浏览器未允许复制，请手动选取文字或下载 JSON')
+  }
+  for(const b of $$('[data-act="weekend-field"]',dialog)){
+    b.onclick=()=>{
+      const value=String(payload()[b.dataset.key]??'')
+      if(!value)return toast('该项还没有内容')
+      copy(value,'已'+b.getAttribute('aria-label'))
+    }
+  }
+  for(const b of $$('[data-act="weekend-json"],[data-act="weekend-copy"]',dialog)){
+    b.onclick=()=>{
+      const current=payload()
+      if(!current.title||!current.description)return toast('请补全活动标题和详细介绍')
+      const json=JSON.stringify(current)
+      if(b.dataset.act==='weekend-copy')return copy(json,'已复制整场数据，请在 Windows 助手中导入')
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}))
+      a.download='AS-周末网球-'+date+'-'+start.replace(':','')+'.json'
+      dialog.append(a);a.click();a.remove()
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+    }
+  }
+}
+
+;
 function selected(){return ready(day).filter(e=>!chosen||chosen.includes(e.id))}
 const artOpts=mode=>({date:day,venue,mode})
 function paint(root=$('#app')){
@@ -985,19 +1124,20 @@ function msg(list,weekend=false){
 }
 function dispatch(){
  return `<div class="columns"><div class="stack"><section class="card pad"><div class="sectiontitle"><h2>分发任务</h2>${tag('本地模拟','green')}</div>
- ${[...channels,'weekend'].map((x,i)=>`<button class="task" data-act="openchannel" data-ch="${x}">${ico(['MessagesSquare','UserRound','ClipboardList'][i],22)}<div><strong>${chanName(x)}</strong><small>${['模拟客户群 · 2 个群','模拟对象 · 12 位已添加客户','待核实外部报名规则，仅生成单场草稿'][i]}</small></div>${tag(i===2?'仅草稿':done(x)?'今日已模拟':!enabled(x)?'已暂停':!ready(day).length?'无场次':'待确认',i===2?'gray':done(x)?'green':'amber')}${ico('ChevronRight',16)}</button>`).join('')}
+ ${[...channels,'weekend'].map((x,i)=>`<button class="task" data-act="openchannel" data-ch="${x}">${ico(['MessagesSquare','UserRound','ClipboardList'][i],22)}<div><strong>${chanName(x)}</strong><small>${['模拟客户群 · 2 个群','模拟对象 · 12 位已添加客户','选择场次，自动整理表单并导入电脑助手'][i]}</small></div>${tag(i===2?'预填':done(x)?'今日已模拟':!enabled(x)?'已暂停':!ready(day).length?'无场次':'待确认',i===2?'gray':done(x)?'green':'amber')}${ico('ChevronRight',16)}</button>`).join('')}
  ${note('个人和客户群分别建任务。本演示可一次确认两类模拟任务，真实企微的确认次数需实测。')}</section>
  <section class="card pad"><div class="sectiontitle"><h2>开场通知</h2>${btn('clock','推进时间','Clock3','link')}</div>${active(day).filter(e=>e.count).map(e=>`<button class="task" data-act="detail" ${fieldId(e)}><div><strong>${e.start}　${esc(e.title)}</strong><small>${reminder(e)}</small></div>${ico('ChevronRight')}</button>`).join('')||empty('没有报名记录')}</section></div>
  <div class="stack">${outbox()}${noticeBox()}</div></div>`
 }
 function startPreview(ids=null,ch='both'){
  chosen=ids;channel=ch;customText=''
- if(ch==='weekend')chosen=ready(day).slice(0,1).map(e=>e.id)
+ if(ch==='weekend'&&!ids)chosen=ready(day).slice(0,1).map(e=>e.id)
  sending=new Set(pending().filter(x=>ch==='both'||x===ch))
  preview()
 }
 function preview(){
  const w=channel==='weekend',list=selected(),pool=ready(day)
+ if(w)return weekendPreview(pool,list)
  if(!pool.length){show(`<div class="body">${empty('没有可招募的球局','请切换活动日期或新增一场活动。',btn('create','创建活动','Plus','primary'))}</div>`,'推广预览','preview');return}
  const sendable=list.length&&sending.size
  show(`<div class="body">
@@ -1014,7 +1154,7 @@ function simulateSend(){
  const list=selected(),body=$('#message')?.value.trim()
  if(!body||!list.length)return toast('请先选择活动并填写文案')
  if(channel==='weekend'){
- log('草稿','周末网球 · 本地草稿',body);persist();go(3);toast('草稿保存在操作记录，未发布');return
+ log('草稿','周末网球 · '+($('#weekend-title')?.value||'本地草稿'),body);persist();go(3);toast('草稿保存在操作记录，未发布');return
  }
  let total=0
  for(const x of sending)if(!done(x)&&enabled(x)){
@@ -1099,7 +1239,7 @@ function guide(){
  show(`<div class="body instructions">${note('体验版在当前浏览器独立运行。没有真实支付、微信发送或平台发布，请使用虚构资料。')}
  <h3>01　试试退报与补位</h3><p>从总览打开 12 月 24 日 15:00 的满员双打局。点击「模拟退报」，它会回到每日招募。再模拟报名，就会自动停推。</p>
  <h3>02　发布一场新活动</h3><p>点击「创建活动」，填写标题并保存。打开「预览并确认」，勾选场次、修改文案、保存海报，或点击小程序卡片模拟报名。</p>
- <h3>03　检查两类推送</h3><p>确认模拟分发后，可到「操作记录」查看两条任务。周末网球仅生成本地草稿。</p>
+ <h3>03　检查两类推送</h3><p>确认模拟分发后，可到「操作记录」查看两条任务。周末网球支持预填和导出到 Windows 助手，实际发布由工作人员确认。</p>
  <h3>04　体验开场提醒</h3><p>点击顶部演示时间推进时钟，检查开场提醒。用「分发设置」可恢复初始样例。</p></div>${footer(btn('reset','恢复样例','RotateCcw','border')+btn('home','去体验','ArrowRight','primary'))}`,'三分钟体验指南','guideDialog')
 }
 document.addEventListener('submit',ev=>{
@@ -1141,6 +1281,7 @@ document.addEventListener('click',ev=>{
  case 'cancelEvent':promptYes('取消这场活动？','将移出每日招募并停止后续开场提醒，已模拟发送的历史记录会保留。','confirmCancel','确认取消活动');break
  case 'confirmCancel':e.status='cancelled';log('活动',e.title+' · 已取消');persist();close();render();toast('已取消活动，后续提醒已停止');break
  case 'preview':startPreview();break
+ case 'weekend-single':if(available(e)){day=week=e.date;render();startPreview([e.id],'weekend')}break
  case 'single':day=week=e.date;render();startPreview([e.id]);break
  case 'openchannel':startPreview(null,x.ch);break
  case 'poster':if(!dialog.open){chosen=null;channel='both';sending=new Set(pending());customText=''}poster();break
